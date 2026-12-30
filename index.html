@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera Calibration Inspector · Day 1</title>
+<style>
+:root{color-scheme:dark;--bg:#101718;--surface:#172324;--line:#354749;--mint:#a4efd1;--amber:#ffcc83;--text:#e9f1ef;--muted:#a9beb9;--red:#ff9e98}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}main{max-width:1010px;margin:auto;padding:clamp(16px,4vw,40px)}header{margin-bottom:24px}.tag{color:var(--mint);font:700 .8rem/1.5 ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}h1{font-size:clamp(1.8rem,4vw,2.7rem);line-height:1.1;margin:.6rem 0}p{margin:.6rem 0;color:var(--muted)}section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}h2{font-size:1.18rem;margin:0 0 12px}.controls{display:flex;align-items:end;gap:16px;flex-wrap:wrap}label{display:block;font-weight:650;font-size:.9rem}select{display:block;max-width:100%;background:#101718;color:var(--text);font:inherit;padding:8px;border:1px solid #75928b;border-radius:6px;margin-top:4px}input{accent-color:var(--mint);width:160px;max-width:100%}:focus-visible{outline:3px solid var(--amber);outline-offset:3px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}.metric{padding:10px;border-radius:8px;background:#101718;border:1px solid var(--line);min-width:0}.name{display:block;color:var(--muted);font-size:.8rem}.metric output{font-size:clamp(1.3rem,4vw,2.0rem);font-weight:750;color:var(--mint);font-variant-numeric:tabular-nums}.unit{font-size:.8rem;color:var(--muted)}svg{display:block;width:100%;height:auto;background:#0d1516;border:1px solid var(--line);border-radius:6px}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.83rem;color:var(--muted);margin-top:9px}.projected{color:var(--mint)}.observed{color:var(--amber)}.warning{border-left:3px solid var(--amber);padding:12px;background:#201d19;margin:12px 0;color:var(--text)}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid var(--line);padding:8px}th:first-child,td:first-child{text-align:left}th{font-size:.85rem;color:var(--muted)}caption{text-align:left;color:var(--muted);margin-bottom:7px}.small{font-size:.82rem}.pointlabel{font:11px ui-monospace,monospace;fill:#c0d5ce}.plot-note{font:12px system-ui,sans-serif;fill:#adc1ba}
+@media(max-width:470px){section{padding:12px}.metric{padding:8px}.metrics{gap:5px}.name{font-size:.73rem}.controls{gap:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="tag">Clean-room prototype · 01 / Residuals</div><h1>Camera Calibration Inspector</h1><p>Inspect artificial 2D point correspondences. Compare error distributions before making any calibration diagnosis.</p></header>
+<section aria-labelledby="experiment"><h2 id="experiment">Synthetic experiment</h2>
+<div class="controls"><div><label for="scenario">Residual pattern</label><select id="scenario"><option value="baseline">Baseline noise</option><option value="systematic">Systematic shift</option><option value="outlier">One large outlier</option></select></div><div><label for="magnification">Vector magnification: <output id="scaleText">8×</output></label><input id="magnification" type="range" min="1" max="10" value="8" step="1"></div></div>
+<div class="metrics" aria-live="polite"><div class="metric"><span class="name">RMS error</span><output id="rms"></output> <span class="unit">px</span></div><div class="metric"><span class="name">Median error</span><output id="median"></output> <span class="unit">px</span></div><div class="metric"><span class="name">Largest error</span><output id="max"></output> <span class="unit">px</span></div></div>
+<svg id="plot" viewBox="0 0 640 480" role="img" aria-label="Synthetic image plane showing projected positions and observed positions with arrows, magnified for visibility"></svg>
+<div class="legend"><span class="projected">○ Projected point</span><span class="observed">× Observed direction, offset magnified</span><span>Vectors not drawn to actual scale by default</span></div>
+<p class="small" id="description" aria-live="polite"></p>
+</section>
+<section><h2>Original pixel residuals</h2><table><caption>Top five points by actual Euclidean error (magnification does not change metrics).</caption><thead><tr><th scope="col">Point</th><th scope="col">Δu (px)</th><th scope="col">Δv (px)</th><th scope="col">Error (px)</th></tr></thead><tbody id="rows"></tbody></table></section>
+<div class="warning"><strong>Interpretation limit:</strong> This is a synthetic error inspector, not a camera calibrator. Low reprojection error is not proof of correct camera-to-vehicle pose or surround-view stitching.</div>
+</main>
+<script>
+const samples = [{"scenario":"baseline","point_id":"1","projected_u":110,"projected_v":110,"observed_u":110.2,"observed_v":110.2},{"scenario":"baseline","point_id":"2","projected_u":250,"projected_v":110,"observed_u":249.7,"observed_v":110.1},{"scenario":"baseline","point_id":"3","projected_u":390,"projected_v":110,"observed_u":390.1,"observed_v":109.6},{"scenario":"baseline","point_id":"4","projected_u":530,"projected_v":110,"observed_u":530.4,"observed_v":110.1},{"scenario":"baseline","point_id":"5","projected_u":110,"projected_v":235,"observed_u":109.7,"observed_v":234.9},{"scenario":"baseline","point_id":"6","projected_u":250,"projected_v":235,"observed_u":250.1,"observed_v":235.3},{"scenario":"baseline","point_id":"7","projected_u":390,"projected_v":235,"observed_u":389.8,"observed_v":235.2},{"scenario":"baseline","point_id":"8","projected_u":530,"projected_v":235,"observed_u":530.3,"observed_v":234.8},{"scenario":"baseline","point_id":"9","projected_u":110,"projected_v":360,"observed_u":110.1,"observed_v":360.1},{"scenario":"baseline","point_id":"10","projected_u":250,"projected_v":360,"observed_u":249.7,"observed_v":360.2},{"scenario":"baseline","point_id":"11","projected_u":390,"projected_v":360,"observed_u":390.2,"observed_v":359.7},{"scenario":"baseline","point_id":"12","projected_u":530,"projected_v":360,"observed_u":529.9,"observed_v":359.6},{"scenario":"systematic","point_id":"1","projected_u":110,"projected_v":110,"observed_u":112.6,"observed_v":111.8},{"scenario":"systematic","point_id":"2","projected_u":250,"projected_v":110,"observed_u":252.1,"observed_v":111.7},{"scenario":"systematic","point_id":"3","projected_u":390,"projected_v":110,"observed_u":392.5,"observed_v":111.2},{"scenario":"systematic","point_id":"4","projected_u":530,"projected_v":110,"observed_u":532.8,"observed_v":111.7},{"scenario":"systematic","point_id":"5","projected_u":110,"projected_v":235,"observed_u":112.1,"observed_v":236.5},{"scenario":"systematic","point_id":"6","projected_u":250,"projected_v":235,"observed_u":252.5,"observed_v":236.9},{"scenario":"systematic","point_id":"7","projected_u":390,"projected_v":235,"observed_u":392.2,"observed_v":236.8},{"scenario":"systematic","point_id":"8","projected_u":530,"projected_v":235,"observed_u":532.7,"observed_v":236.4},{"scenario":"systematic","point_id":"9","projected_u":110,"projected_v":360,"observed_u":112.5,"observed_v":361.7},{"scenario":"systematic","point_id":"10","projected_u":250,"projected_v":360,"observed_u":252.1,"observed_v":361.8},{"scenario":"systematic","point_id":"11","projected_u":390,"projected_v":360,"observed_u":392.6,"observed_v":361.3},{"scenario":"systematic","point_id":"12","projected_u":530,"projected_v":360,"observed_u":532.3,"observed_v":361.2},{"scenario":"outlier","point_id":"1","projected_u":110,"projected_v":110,"observed_u":110.2,"observed_v":110.2},{"scenario":"outlier","point_id":"2","projected_u":250,"projected_v":110,"observed_u":249.7,"observed_v":110.1},{"scenario":"outlier","point_id":"3","projected_u":390,"projected_v":110,"observed_u":390.1,"observed_v":109.6},{"scenario":"outlier","point_id":"4","projected_u":530,"projected_v":110,"observed_u":530.4,"observed_v":110.1},{"scenario":"outlier","point_id":"5","projected_u":110,"projected_v":235,"observed_u":109.7,"observed_v":234.9},{"scenario":"outlier","point_id":"6","projected_u":250,"projected_v":235,"observed_u":250.1,"observed_v":235.3},{"scenario":"outlier","point_id":"7","projected_u":390,"projected_v":235,"observed_u":389.8,"observed_v":235.2},{"scenario":"outlier","point_id":"8","projected_u":530,"projected_v":235,"observed_u":530.3,"observed_v":234.8},{"scenario":"outlier","point_id":"9","projected_u":110,"projected_v":360,"observed_u":110.1,"observed_v":360.1},{"scenario":"outlier","point_id":"10","projected_u":250,"projected_v":360,"observed_u":249.7,"observed_v":360.2},{"scenario":"outlier","point_id":"11","projected_u":390,"projected_v":360,"observed_u":395.5,"observed_v":354.0},{"scenario":"outlier","point_id":"12","projected_u":530,"projected_v":360,"observed_u":529.9,"observed_v":359.6}];
+const el = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const notes = {
+  baseline:'Small perturbations on all points. This is the illustrative low-residual baseline, not an acceptance threshold.',
+  systematic:'The residual vectors tend toward one direction. A systematic mismatch is suggested; the cause cannot be established from this pattern alone.',
+  outlier:'Most vectors resemble the baseline but one is large. Compare median and RMS to see why averages alone can hide the pattern.'
+};
+function svg(tag,attrs={},content){
+  const n=document.createElementNS(NS,tag);
+  for(const [key,value] of Object.entries(attrs)) n.setAttribute(key,value);
+  if(content!==undefined)n.textContent=content;
+  return n;
+}
+function refresh(){
+  const scenario=el('scenario').value, scale=Number(el('magnification').value);
+  const points=samples.filter(p=>p.scenario===scenario).map(p=>{
+    const du=p.observed_u-p.projected_u,dv=p.observed_v-p.projected_v;
+    return {...p,du,dv,error:Math.hypot(du,dv)};
+  });
+  const errors=points.map(p=>p.error).sort((a,b)=>a-b);
+  const rms=Math.sqrt(errors.reduce((sum,x)=>sum+x*x,0)/errors.length);
+  const middle=Math.floor(errors.length/2);
+  const median=errors.length%2?errors[middle]:(errors[middle-1]+errors[middle])/2;
+  el('rms').textContent=rms.toFixed(2);
+  el('median').textContent=median.toFixed(2);
+  el('max').textContent=errors.at(-1).toFixed(2);
+  el('scaleText').textContent=scale+'×';
+  el('description').textContent=notes[scenario];
+  const plot=el('plot');
+  plot.replaceChildren();
+  for(let x=40;x<640;x+=40)plot.append(svg('line',{x1:x,y1:0,x2:x,y2:480,stroke:'#293737','stroke-width':.7}));
+  for(let y=40;y<480;y+=40)plot.append(svg('line',{x1:0,y1:y,x2:640,y2:y,stroke:'#293737','stroke-width':.7}));
+  plot.append(svg('text',{x:14,y:23,class:'plot-note'},'640 × 480 px synthetic image plane'));
+  for(const p of points){
+    const x=p.projected_u,y=p.projected_v,ox=x+p.du*scale,oy=y+p.dv*scale;
+    plot.append(svg('line',{x1:x,y1:y,x2:ox,y2:oy,stroke:'#ffcc83','stroke-width':2}));
+    plot.append(svg('circle',{cx:x,cy:y,r:5,fill:'none',stroke:'#a4efd1','stroke-width':2}));
+    plot.append(svg('line',{x1:ox-3.5,y1:oy-3.5,x2:ox+3.5,y2:oy+3.5,stroke:'#ffcc83','stroke-width':2}));
+    plot.append(svg('line',{x1:ox-3.5,y1:oy+3.5,x2:ox+3.5,y2:oy-3.5,stroke:'#ffcc83','stroke-width':2}));
+    plot.append(svg('text',{x:x+8,y:y-8,class:'pointlabel'},'P'+p.point_id));
+  }
+  const tbody=el('rows');
+  tbody.replaceChildren();
+  for(const p of [...points].sort((a,b)=>b.error-a.error).slice(0,5)){
+    const tr=document.createElement('tr');
+    for(const value of ['P'+p.point_id,p.du.toFixed(2),p.dv.toFixed(2),p.error.toFixed(2)]){
+      const td=document.createElement('td');td.textContent=value;tr.append(td);
+    }
+    tbody.append(tr);
+  }
+}
+el('scenario').addEventListener('change',refresh);
+el('magnification').addEventListener('input',refresh);
+refresh();
+</script>
+</body>
+</html>
