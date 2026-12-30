@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ground Plane Lab | Camera Calibration Inspector</title>
+<style>
+:root{color-scheme:dark;--bg:#101718;--panel:#172324;--line:#354749;--mint:#a4efd1;--orange:#ffcc83;--text:#e9f1ef;--muted:#a9beb9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}main{max-width:1160px;margin:auto;padding:clamp(14px,4vw,36px)}a{color:var(--mint)}h1{font-size:clamp(1.8rem,4vw,2.8rem);line-height:1.12;margin:.5rem 0}h2{font-size:1.15rem;margin:0 0 10px}h3{font-size:1rem;margin:0 0 8px}p{margin:.5rem 0;color:var(--muted)}.tag{font-size:.78rem;font-family:monospace;letter-spacing:.09em;color:var(--mint)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}.layout{display:grid;grid-template-columns:minmax(220px, .95fr) minmax(0,2fr);gap:14px}.controls{display:grid;gap:12px}label{font-weight:650;display:block}small{color:var(--muted);font-size:.8rem}output{color:var(--mint);font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--mint)}button,select{background:#101718;color:var(--text);border:1px solid #75928b;border-radius:6px;padding:8px 10px;font:inherit;cursor:pointer}select{width:100%;margin-top:4px}button:hover{border-color:var(--mint);color:var(--mint)}:focus-visible{outline:3px solid var(--orange);outline-offset:3px}.buttons{display:flex;flex-wrap:wrap;gap:8px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}.metric{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px}.metric strong{display:block;color:var(--mint);font-size:clamp(1.2rem,3vw,1.8rem);font-variant-numeric:tabular-nums}.metric span{color:var(--muted);font-size:.78rem}.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.82rem}.mint{color:var(--mint)}.orange{color:var(--orange)}svg{display:block;width:100%;height:auto;background:#0d1516;border:1px solid var(--line);border-radius:8px}svg text{font-family:system-ui,sans-serif;fill:var(--muted);font-size:12px}.hint{border-left:3px solid var(--orange);padding:10px 12px;background:#221f19;color:var(--text)}.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:7px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{font-size:.8rem;color:var(--muted)}details{margin-top:12px}summary{cursor:pointer;color:var(--mint)}.mini{font-size:.85rem} .axis{font-size:10px}.foot{font-size:.8rem}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.panel{padding:12px}.metric{padding:8px}.metrics{gap:5px}}
+</style></head><body><main>
+<header><a href="index.html">← Pixel Residual Inspector</a><div class="tag">CLEAN-ROOM PROTOTYPE · 02 / EXTRINSICS</div><h1>Ground Plane &amp; 4-DOF Lab</h1><p>Explore how roll, pitch, yaw and camera height change a synthetic top view. See how two or more wrong parameters can agree at one reference point yet disagree elsewhere.</p></header>
+<div class="layout"><section class="panel"><h2>1. Change the assumed pose</h2><p class="mini">True camera height = 1 m, true rotations = 0°. Change only the model used to intersect fixed observed rays with a flat ground.</p>
+<div class="controls"><div><label for="preset">Guided experiment</label><select id="preset"><option value="nominal">Correct pose</option><option value="roll">Roll only</option><option value="pitch">Pitch only</option><option value="yaw">Yaw only</option><option value="height">Height only</option><option value="ph">Pitch + height compensation</option><option value="ry">Roll + yaw compensation</option><option value="all">All four DOF compensation</option><option value="custom">Custom</option></select></div>
+<div><label for="roll">Roll <output id="rollVal"></output></label><input id="roll" type="range" min="-4" max="4" step="0.01" value="0"><small>Rotation around forward axis.</small></div>
+<div><label for="pitch">Pitch <output id="pitchVal"></output></label><input id="pitch" type="range" min="-4" max="4" step="0.01" value="0"><small>Positive pitches the ray upwards.</small></div>
+<div><label for="yaw">Yaw <output id="yawVal"></output></label><input id="yaw" type="range" min="-4" max="4" step="0.01" value="0"><small>Positive turns toward the left.</small></div>
+<div><label for="height">Assumed height <output id="heightVal"></output></label><input id="height" type="range" min="0.65" max="1.35" step="0.001" value="1"><small>Change scale of the ground intersection.</small></div>
+<div class="buttons"><button id="play">▶ Animate experiment</button><button id="reset">Reset</button></div><p class="mini" id="guide">Choose a preset to get started.</p></div></section>
+<section class="panel"><h2>2. Compare ground-plane projections</h2><div class="legend"><span class="mint">● Ground truth / reference lines</span><span class="orange">◆ Reconstructed / dashed lines</span><span>◎ Reference anchor (2 m, 0 m)</span></div>
+<div class="metrics"><div class="metric"><span>Anchor error</span><strong id="anchor">—</strong></div><div class="metric"><span>All-point RMS</span><strong id="rms">—</strong></div><div class="metric"><span>Largest error</span><strong id="max">—</strong></div></div>
+<svg id="bev" viewBox="0 0 610 510" role="img" aria-label="Bird's-eye view of measured parking lines and reconstructed parking lines"></svg>
+<p class="mini" id="status" aria-live="polite">Nominal geometry.</p></section></div>
+<section class="panel"><h2>3. Why does the ground point move?</h2><div class="legend"><span class="mint">Solid: original ray from 1 m height</span><span class="orange">Dashed: assumed pose and reconstructed hit</span></div><label for="target">Inspect centerline point <select id="target"><option value="1">1 m from camera</option><option value="2" selected>2 m (anchor)</option><option value="4">4 m from camera</option><option value="5">5 m from camera</option></select></label>
+<svg id="side" viewBox="0 0 680 245" role="img" aria-label="Vertical section showing original and assumed ray intersections with the ground"></svg><p class="mini" id="rayNote"></p></section>
+<section class="panel"><h2>4. Compare near and far measurements</h2><p>Known centerline points at 1–5 m. Height alone changes distances by a constant ratio. Pitch changes them nonlinearly. Roll and yaw also affect lateral position; a longitudinal row alone is not enough to estimate a general pose.</p>
+<div class="tablewrap"><table><thead><tr><th scope="col">True x (m)</th><th scope="col">Estimated x (m)</th><th scope="col">Estimated y (m)</th><th scope="col">Error (cm)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="hint"><strong>Experiment:</strong> Start with pitch only, then pitch + height. The anchor is aligned, but look at distant points. Repeat with roll + yaw and all four DOF. One aligned point is not sufficient evidence of correct calibration.</div>
+<details><summary>What about the other four pairings?</summary><p><strong>Pitch + roll:</strong> both change the vertical component of oblique rays; on the centerline, pitch mainly affects range while roll mainly affects lateral position. <strong>Pitch + yaw:</strong> pitch changes range and yaw rotates the result, so they generally cannot cancel both components of a centerline error. <strong>Roll + height:</strong> height can offset radial scaling on an off-center ray, but cannot undo its angular shift. <strong>Yaw + height:</strong> yaw changes bearing and height changes scale; these are independent in this ideal model. Try these pairs with the custom sliders. Compensation depends on the point, pose and metric; there is no universal equivalence between these DOF.</p></details>
+<details><summary>Model, sign conventions &amp; limitations</summary><p>Coordinates: x = forward, y = left, z = up. Observed rays are represented in a nominal, vehicle-aligned camera frame. For a known synthetic ground point (x,y), d = (x,y,−1). The assumed direction is Rz(yaw) Ry(−pitch) Rx(roll) d (right-handed, rotation order fixed). Intersection = (−h/dz)·(dx,dy). Rays that do not hit the ground in the forward ray direction are invalid. For the combined cases the preset solves height and/or yaw to align the selected fixed anchor; rounding sliders may leave sub-centimetre residuals.</p><p>All locations and parameters are synthetic. This is a flat-ground sensitivity illustration with fixed known ray observations and exact nominal intrinsics, not an extrinsic estimator, multi-camera stitching engine, or vehicle acceptance tool. Other translations, distortion, road slope, time synchronization and moving objects are not modeled. A real calibration needs broadly distributed independent observations, not just one aligned seam.</p></details></section>
+<p class="foot">AI-assisted educational prototype. No vehicle data, employer code or customer information. <a href="index.html">Return to image-plane residuals</a>.</p></main>
+<script id="model">
+const G={roll:0,pitch:0,yaw:0,height:1};
+const RAD=Math.PI/180;
+function rotate(d,p){
+ let [x,y,z]=d,c=Math.cos(p.roll*RAD),s=Math.sin(p.roll*RAD);
+ [y,z]=[c*y-s*z,s*y+c*z];
+ c=Math.cos(-p.pitch*RAD);s=Math.sin(-p.pitch*RAD);
+ [x,z]=[c*x+s*z,-s*x+c*z];
+ c=Math.cos(p.yaw*RAD);s=Math.sin(p.yaw*RAD);
+ [x,y]=[c*x-s*y,s*x+c*y];
+ return [x,y,z];
+}
+function ground(pt,p){
+ const [x,y,z]=rotate([pt[0],pt[1],-1],p);
+ if(z>=-1e-9)return null;
+ return [-p.height*x/z,-p.height*y/z];
+}
+function error(pt,q){return q?Math.hypot(q[0]-pt[0],q[1]-pt[1]):null}
+const pts=Array.from({length:5},(_,i)=>[-1,0,1].map(y=>[i+1,y])).flat();
+const ref=[2,0];
+function compensate(roll,pitch){const q=rotate([2,0,-1],{roll,pitch,yaw:0});return {roll,pitch,yaw:-Math.atan2(q[1],q[0])/RAD,height:2*(-q[2])/Math.hypot(q[0],q[1])}}
+const presets={nominal:G,roll:{...G,roll:2},pitch:{...G,pitch:1},yaw:{...G,yaw:2},height:{...G,height:.9},ph:compensate(0,2),ry:{...compensate(3,0),height:1},all:compensate(3,2)};
+/* Roll/yaw compensation also changes height slightly in the exact solution;
+   leave height fixed here deliberately to show near cancellation, not exact match. */
+function stats(p){const e=pts.map(t=>error(t,ground(t,p))).filter(v=>v!==null);return {anchor:error(ref,ground(ref,p)),rms:e.length?Math.sqrt(e.reduce((s,v)=>s+v*v,0)/e.length):null,max:e.length?Math.max(...e):null,n:e.length}}
+</script>
+<script>
+const $=id=>document.getElementById(id),NS="http://www.w3.org/2000/svg";
+const keys=["roll","pitch","yaw","height"], colors={truth:"#a4efd1",est:"#ffcc83",grid:"#2c3e40"};
+const guides={nominal:"All reconstructed points overlap their known positions. Try a single-parameter error first.",roll:"Roll tilts around the forward axis. Observe the lateral shifts and unequal scaling across left/right parking lines.",pitch:"Upward pitch moves distant ground points disproportionately farther. Compare the near and far rays.",yaw:"Yaw rotates the ground pattern around the camera. Lateral displacement grows with range.",height:"A lower assumed height causes uniform contraction toward the camera when orientations are correct.",ph:"An underestimated height counteracts upward pitch at the 2 m anchor. Elsewhere, their displacement patterns differ.",ry:"Opposite yaw counters most of the roll-induced lateral shift at 2 m. Height remains fixed; exact lateral cancellation does not guarantee exact range.",all:"Nonzero roll and pitch are offset by calculated yaw and height at 2 m. The same pose still produces errors away from the anchor.",custom:"Move each slider and observe the reference anchor versus the whole grid."};
+let p={...G},frame=0,playing=false;
+function node(tag,attrs,text){const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n;}
+function line(svg,a,b,color,width=2,dash=""){svg.append(node("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:color,"stroke-width":width,"stroke-dasharray":dash}));}
+function label(svg,x,y,t,anchor="start"){svg.append(node("text",{x,y,"text-anchor":anchor},t))}
+function circle(svg,x,y,r,color,filled=true){svg.append(node("circle",{cx:x,cy:y,r,fill:filled?color:"none",stroke:color,"stroke-width":1.5}))}
+function diamond(svg,x,y,r,color){svg.append(node("path",{d:"M"+x+" "+(y-r)+" L"+(x+r)+" "+y+" L"+x+" "+(y+r)+" L"+(x-r)+" "+y+" Z",fill:color}))}
+function fmt(v){return v===null?"Invalid":(v*100).toFixed(1)+" cm"}
+function bounds(p){let all=pts.concat(pts.map(t=>ground(t,p)).filter(Boolean));let range=Math.max(6,...all.map(t=>t[0]+.5));let lateral=Math.max(2.5,...all.map(t=>Math.abs(t[1])+.4));return {x:Math.ceil(range),y:Math.ceil(lateral)}}
+function bev(){
+ const svg=$("bev");svg.replaceChildren();
+ const b=bounds(p),sc=Math.min(445/b.x,550/(2*b.y));
+ const pos=([x,y])=>[305-y*sc,472-x*sc];
+ for(let x=0;x<=b.x;x++){let a=pos([x,-b.y]),c=pos([x,b.y]);line(svg,a,c,colors.grid,.8);label(svg,20,a[1]-4,x+" m")}
+ for(let y=-b.y;y<=b.y;y++){let a=pos([0,y]),c=pos([b.x,y]);line(svg,a,c,colors.grid,.8);label(svg,a[0],490,String(y),"middle")}
+ label(svg,16,20,"Forward ↑  |  Left ←  → Right");
+ for(const y of [-1,0,1]){
+  const row=pts.filter(t=>t[1]===y);
+  for(let i=1;i<row.length;i++){let a=row[i-1],b=row[i];line(svg,pos(a),pos(b),colors.truth,2);let q=ground(a,p),r=ground(b,p);if(q&&r)line(svg,pos(q),pos(r),colors.est,2,"6 5")}
+ }
+ for(const x of [1,2,3,4,5]){let a=[x,-1],b=[x,1];line(svg,pos(a),pos(b),colors.truth,1.1);let q=ground(a,p),r=ground(b,p);if(q&&r)line(svg,pos(q),pos(r),colors.est,1.3,"5 4")}
+ for(const t of pts){const a=pos(t),q=ground(t,p);circle(svg,...a,4,colors.truth);if(q){const b=pos(q);line(svg,a,b,"#91a3a0",1.3);diamond(svg,...b,3.5,colors.est)}}
+ circle(svg,...pos(ref),10,"#fff",false);const cam=pos([0,0]);svg.append(node("rect",{x:cam[0]-9,y:cam[1]-5,width:18,height:10,rx:2,fill:"#c5d6d2"}));label(svg,cam[0]+14,cam[1]-7,"Camera");
+}
+function side(){
+ const svg=$("side");svg.replaceChildren();const x=Number($("target").value),q=ground([x,0],p),right=Math.max(6,x+.5,q?q[0]+.5:0),sc=Math.min(602/right,130/1.35),xz=(x,z)=>[45+x*sc,200-z*sc];
+ const a=xz(0,1),b=xz(x,0),cam=xz(0,p.height);line(svg,xz(0,0),xz(right,0),"#809593",2);
+ line(svg,a,b,colors.truth,2.5);circle(svg,...a,5,colors.truth);circle(svg,...b,5,colors.truth);label(svg,a[0]+10,a[1]-7,"True 1 m");
+ if(q){let c=xz(q[0],0);line(svg,cam,c,colors.est,2.5,"7 5");diamond(svg,...cam,5,colors.est);diamond(svg,...c,5,colors.est);line(svg,xz(x,-.17),xz(q[0],-.17),colors.est,2);label(svg,45,232,"True x = "+x.toFixed(2)+" m   |   Estimated x = "+q[0].toFixed(2)+" m");
+ $("rayNote").textContent="Side view projects the ray onto the x–z plane. Lateral displacement is shown in the bird's-eye view. At this point: Δx = "+((q[0]-x)*100).toFixed(1)+" cm; Δy = "+(q[1]*100).toFixed(1)+" cm."}
+ else {$("rayNote").textContent="The assumed ray does not intersect the ground in the forward ray direction."}
+}
+function render(){
+ for(const k of keys){$(k+"Val").textContent=k==="height"?p[k].toFixed(3)+" m":p[k].toFixed(2)+"°";$(k).value=p[k]}
+ let s=stats(p);$("anchor").textContent=fmt(s.anchor);$("rms").textContent=fmt(s.rms);$("max").textContent=fmt(s.max);
+ $("status").textContent=s.n+" of "+pts.length+" ground intersections valid. RMS uses valid points only.";
+ $("guide").textContent=guides[$("preset").value];bev();side();
+ let rows=$("rows");rows.replaceChildren();for(let x=1;x<=5;x++){let q=ground([x,0],p),tr=document.createElement("tr");for(const v of [x.toFixed(2),q?q[0].toFixed(3):"Invalid",q?q[1].toFixed(3):"Invalid",q?(error([x,0],q)*100).toFixed(1):"Invalid"]){let td=document.createElement("td");td.textContent=v;tr.append(td)}rows.append(tr)}
+}
+function stop(){if(frame)cancelAnimationFrame(frame);frame=0;playing=false;$("play").textContent="▶ Animate experiment"}
+function setPreset(k){stop();p={...presets[k]};render()}
+$("preset").addEventListener("change",()=>{if($("preset").value!=="custom")setPreset($("preset").value);else render()});
+for(const k of keys)$(k).addEventListener("input",()=>{const val=Number($(k).value);stop();p[k]=val;$("preset").value="custom";render()});
+$("reset").addEventListener("click",()=>{$("preset").value="nominal";setPreset("nominal")});
+$("target").addEventListener("change",side);
+$("play").addEventListener("click",()=>{
+ if(playing){stop();return}
+ const target={...p}; if(matchMedia("(prefers-reduced-motion: reduce)").matches){render();return}
+ playing=true;$("play").textContent="⏸ Pause";const start=performance.now();
+ function step(t){let a=Math.min(1,(t-start)/1800);for(const k of keys)p[k]=G[k]+a*(target[k]-G[k]);render();if(a<1)frame=requestAnimationFrame(step);else stop()}
+ frame=requestAnimationFrame(step);
+});
+render();
+</script></body></html>

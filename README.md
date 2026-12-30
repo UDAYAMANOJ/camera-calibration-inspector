@@ -11,6 +11,12 @@ Open `index.html` in any modern browser. No installation, credentials or network
 3. Change vector magnification and confirm that the reported errors do not change.
 4. Inspect the five largest point residuals and compare the statistics.
 
+## Ground Plane & 4-DOF Lab (v0.2)
+
+Open [ground-plane.html](https://udayamanoj.github.io/camera-calibration-inspector/ground-plane.html) from the inspector. A synthetic flat-ground model shows how assumed roll, pitch, yaw and camera height affect ground intersections, with fixed observed rays and known nominal intrinsics. Choose individual-error presets, pitch/height and roll/yaw compensation, or all four DOF. Animate the transition, compare the 2 m reference anchor against RMS over 15 ground points, and inspect side-view ray geometry and near/far errors.
+
+The model uses a right-handed vehicle-aligned frame (forward x, left y, up z), rotation order Rz(yaw) Ry(-pitch) Rx(roll), and ray-plane intersection. It illustrates partial/anchor-specific compensation; it does not estimate pose or perform real multi-camera stitching.
+
 ## How it works
 
 For each projected point (u, v) and corresponding observed point (u′, v′), the error is the Euclidean distance in pixels:
@@ -48,3 +54,5 @@ Run `node test_demo.js` with Node.js to exercise all three scenarios, verify fix
 - Add an evidence-based diagnostic assistant that proposes hypotheses with uncertainty and requires human review.
 
 [Portfolio](https://udayamanoj.github.io/) · [LinkedIn](https://www.linkedin.com/in/connectwithmanoju/)
+
+Run `node test_ground.js` to check nominal geometry, analytical height and pitch cases, compensation presets, invalid ray handling, and UI events with a minimal DOM stub.
