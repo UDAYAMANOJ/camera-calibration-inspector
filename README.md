@@ -73,6 +73,14 @@ With corrupt observations, robust fitting improves median held-out RMS from 10.2
 - Synthetic outliers are deliberately injected, and no real calibration fixture or vehicle is evaluated.
 - Independently capture a checkerboard and evaluate held-out image reprojection; assess absolute ground-landmark errors and genuine multi-camera overlap afterwards. Do not generalize this synthetic pose solver to those problems.
 
+## Intrinsic & Stitching Lab (v0.4)
+
+Open [intrinsic-stitching.html](https://udayamanoj.github.io/camera-calibration-inspector/intrinsic-stitching.html). Two adjacent synthetic fisheye cameras observe the same 25 flat-ground landmarks. Keep observed image pixels and camera rotations fixed while adjusting assumed focal length, principal point and the radial distortion coefficient; optionally change front-camera height or apply identical intrinsic bias to both cameras.
+
+The simplified radial mapping is r = f(θ + kθ³), with a numerically inverted monotonic radial function. The browser compares reference image-plane reprojection RMS (pixels), absolute ground RMS for each camera on the common valid landmark subset (cm), overlap RMS and maximum mismatch (cm). Missing ground intersections and points outside the plot are counted. Synthetic baseline has zero error up to numerical precision. Individual presets demonstrate the difference between camera-specific and shared intrinsic bias, as well as intrinsic/extrinsic compensation.
+
+This is sensitivity analysis with known synthetic poses and correspondences, not real multi-camera image stitching, intrinsic parameter estimation or a vehicle-release test. Run `node test_intrinsic.js` to verify fixed observations, baseline, parameter perturbations, height scaling, both-camera mode, invalid intersections and UI events.
+
 ## How it works
 
 For each projected point (u, v) and corresponding observed point (u′, v′), the error is the Euclidean distance in pixels:
@@ -93,11 +101,12 @@ Notice how the outlier case has a lower RMS than the systematic shift but a much
 
 - `index.html`: dependency-free interactive browser prototype with an embedded artificial fixture.
 - `ground-plane.html`: 4-DOF sensitivity lab.
+- `intrinsic-stitching.html`, `test_intrinsic.js`: synthetic intrinsic / cross-camera ground-alignment lab and regression checks.
 - `benchmark.py`, `test_benchmark.py`, `render_benchmark.py`: independent numerical experiment, tests and report renderer.
 - `benchmark-trials.csv` and `benchmark-summary.json`: machine-readable deterministic synthetic results.
 - `synthetic_points.csv` and `points.json`: the same fixture in reusable formats.
 
-This is **not a camera calibrator**: it does not estimate intrinsic or extrinsic parameters or establish vehicle release readiness. Low single-camera reprojection error does not prove that the camera-to-vehicle pose or surround-view stitching is correct. Real alignment requires independent ground-plane/overlap evidence.
+This is **not a production camera calibrator**: it does not estimate real camera intrinsics or extrinsics or establish vehicle release readiness. Low single-camera reprojection error does not prove that the camera-to-vehicle pose or surround-view stitching is correct. Real alignment requires independent ground-plane/overlap evidence.
 
 All data is synthetic. No employer code, vehicle configuration, customer data or proprietary results are included. The initial browser prototype is AI-assisted; the purpose of this project is independent hands-on learning and further verification.
 
@@ -109,9 +118,10 @@ Run `node test_demo.js` with Node.js to exercise all three scenarios, verify fix
 
 - Implement and test an independent numerical residual pipeline in Python, then C++.
 - Estimate intrinsics using synthetic or self-captured checkerboard calibration targets, with held-out image views. Extend the current constrained synthetic ground-pose estimator to real measured observations.
-- Compare overlapping ground-plane projections across adjacent cameras.
+- Extend synthetic adjacent-camera ground projection comparisons to independently captured images and surveyed landmarks.
 - Add an evidence-based diagnostic assistant that proposes hypotheses with uncertainty and requires human review.
 
 [Portfolio](https://udayamanoj.github.io/) · [LinkedIn](https://www.linkedin.com/in/connectwithmanoju/)
 
 Run `node test_ground.js` to check nominal geometry, analytical height and pitch cases, compensation presets, invalid ray handling, and UI events with a minimal DOM stub.
+

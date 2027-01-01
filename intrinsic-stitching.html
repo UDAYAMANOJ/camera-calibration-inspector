@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Intrinsic &amp; Stitching Lab | Camera Calibration Inspector</title><meta name="description" content="Synthetic two-camera fisheye sensitivity experiment: adjust intrinsics, inspect reprojection and compare ground-plane overlap."><style>html{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#101817;color:#ecf5ef;font-family:system-ui,-apple-system,sans-serif;line-height:1.6}main{max-width:1100px;margin:0 auto;padding:clamp(14px,4vw,38px)}h1{font-size:clamp(28px,5vw,46px);line-height:1.15;margin:.6rem 0}h2{font-size:1.35rem}p{color:#c3d2ca}nav{display:flex;flex-wrap:wrap;gap:12px 20px;margin-bottom:20px}a{color:#a5efc0;text-decoration:underline;text-underline-offset:3px}a:focus-visible{outline:3px solid #f6c94b;outline-offset:4px}.tag{font-size:13px;letter-spacing:1.1px;text-transform:uppercase;color:#a5efc0}aside{padding:12px 16px;border:1px solid #405950;border-radius:8px;margin:18px 0;background:#192b29}footer{border-top:1px solid #415652;margin-top:24px;padding:14px 0;color:#b5c7bf;font-size:14px}</style></head><body><main>
+<header><nav aria-label="Calibration inspector labs"><a href="index.html">Pixel Residual Inspector</a><a href="ground-plane.html">Ground Plane &amp; 4-DOF Lab</a><a href="benchmark-report.html">Pose Recovery Benchmark</a></nav><div class="tag">Clean-room prototype · 04 / Intrinsics</div><h1>Intrinsic &amp; Stitching Lab</h1><p>Explore how focal length, principal point and fisheye distortion change a synthetic surround-view ground projection, even when the same observed pixels and camera rotations are used.</p></header>
+<div id="ilab" style="font-family:system-ui,-apple-system,sans-serif;color:#e8f3ef;background:#112020;border:1px solid #314744;border-radius:14px;padding:16px;line-height:1.5">
+<style>
+#ilab *{box-sizing:border-box}#ilab h3{margin:0 0 8px;font-size:17px}#ilab p{margin:6px 0 12px;color:#c0d2ce;font-size:14px}#ilab .row,#ilab .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#ilab .panel{border:1px solid #415652;background:#192b29;border-radius:10px;padding:10px;min-width:0}#ilab label{display:block;font-size:14px;font-weight:600;margin-top:10px}#ilab input[type=range]{width:100%;accent-color:#95f0bc}#ilab output{float:right;color:#a9f5cb}#ilab select,#ilab button{width:100%;padding:9px;background:#253e38;color:#f0faf7;border:1px solid #76988b;border-radius:6px;font:inherit}#ilab button{margin-top:8px;font-weight:bold}#ilab button:focus-visible,#ilab select:focus-visible,#ilab input:focus-visible{outline:3px solid #f7c52a;outline-offset:3px}#ilab svg{width:100%;height:auto;display:block;background:#101f1d;border-radius:6px;margin:6px 0}#ilab .metrics{margin:10px 0}#ilab .metric{padding:10px;border-radius:8px;background:#263c36;font-size:13px;color:#c9e1d6}#ilab .metric strong{display:block;font-size:23px;color:white;font-variant-numeric:tabular-nums}#ilab .legend{font-size:13px;display:flex;flex-wrap:wrap;gap:10px}#ilab .legend span{white-space:nowrap}#ilab .a{color:#ffbc79}#ilab .b{color:#79b9ff}#ilab .g{color:#a5efc0}#ilab .notice{border-left:3px solid #ffbc79;padding-left:9px}#ilab .wide{grid-column:1/-1}#ilab input[type=checkbox]{accent-color:#95f0bc}#ilab [role=status]{font-size:14px;font-weight:600;color:#d8eee3;margin:7px 0}@media(max-width:580px){#ilab .row{grid-template-columns:1fr}#ilab .metric strong{font-size:20px}}
+</style>
+<h3>Change the assumed camera model</h3><p>Same 25 observed landmarks, different unprojection. Front camera A is adjustable. Left camera B is the reference.</p>
+<div class="row">
+<div class="panel"><label for="preset">Experiment</label><select id="preset"><option value="nominal">Correct intrinsics</option><option value="f">Focal length +8%</option><option value="cx">Principal point x +20 px</option><option value="cy">Principal point y +15 px</option><option value="k">Distortion k +0.06</option><option value="h">Height −10 cm (extrinsic)</option><option value="both">Focal +8% applied to both</option><option value="custom">Custom</option></select>
+<label for="f">Focal length change <output id="fOut">0%</output></label><input id="f" type="range" min="-10" max="10" step="1" value="0">
+<label for="cx">Principal point x <output id="cxOut">0 px</output></label><input id="cx" type="range" min="-20" max="20" step="1" value="0">
+<label for="cy">Principal point y <output id="cyOut">0 px</output></label><input id="cy" type="range" min="-20" max="20" step="1" value="0">
+<label for="k">Radial coefficient change <output id="kOut">0.000</output></label><input id="k" type="range" min="-0.08" max="0.08" step="0.005" value="0">
+<label for="h">Front height change <output id="hOut">0 cm</output></label><input id="h" type="range" min="-15" max="15" step="1" value="0">
+<label><input type="checkbox" id="both"> Apply same intrinsic error to both cameras</label>
+<button id="reset" type="button">Reset to correct calibration</button></div>
+<div class="panel"><h3>A camera image plane</h3><p>Fixed observed pixels versus locations predicted from the same ground references using the assumed camera model.</p><svg id="pixels" viewBox="0 0 340 270" role="img" aria-label="Observed and predicted synthetic fisheye image positions"></svg><div class="legend"><span class="g">● Observed</span><span class="a">○ Predicted</span></div><p id="pixelText"></p><div class="notice" id="meaning"></div></div>
+</div>
+<div class="metrics" aria-live="polite">
+<div class="metric">A ground RMS (matched)<strong id="aRms">0.0 cm</strong></div><div class="metric">B ground RMS (matched)<strong id="bRms">0.0 cm</strong></div><div class="metric">Overlap mismatch RMS<strong id="overlap">0.0 cm</strong></div><div class="metric">Largest seam mismatch<strong id="max">0.0 cm</strong></div>
+</div>
+<div class="panel"><h3>Bird's-eye view: same ground landmarks</h3><svg id="ground" viewBox="0 0 480 440" role="img" aria-label="Top view of ground truth landmarks and ground points projected by cameras A and B"></svg><div class="legend"><span class="g">● Ground truth</span><span class="a">◇ Front A</span><span class="b">□ Left B</span></div><div role="status" id="valid"></div><p id="rangeText"></p></div>
+</div>
+<script>
+(function(){
+function physics(){
+ const rad=Math.PI/180, dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+ const cam=(cx,cy,h,yaw,pitch)=>{let t=yaw*rad,p=pitch*rad;return {C:[cx,cy,h],r:[Math.sin(t),-Math.cos(t),0],d:[-Math.sin(p)*Math.cos(t),-Math.sin(p)*Math.sin(t),-Math.cos(p)],f:[Math.cos(p)*Math.cos(t),Math.cos(p)*Math.sin(t),-Math.sin(p)]}};
+ const A=cam(1.15,0,.95,0,35),B=cam(0,.78,1.02,90,35),K={f:200,cx:320,cy:240,k:.035},maxTheta=1.62;
+ function proj(P,C,I=K){let q=P.map((x,i)=>x-C.C[i]),x=dot(q,C.r),y=dot(q,C.d),z=dot(q,C.f),rho=Math.hypot(x,y),theta=Math.atan2(rho,z),rr=theta*(1+I.k*theta*theta);
+  if(theta>maxTheta)return null;let u=I.cx+(rho?I.f*rr*x/rho:0),v=I.cy+(rho?I.f*rr*y/rho:0);return u>=0&&u<640&&v>=0&&v<480?[u,v]:null;}
+ function unproject(uv,C,I,height=C.C[2]){
+  let a=(uv[0]-I.cx)/I.f,b=(uv[1]-I.cy)/I.f,r=Math.hypot(a,b),lo=0,hi=maxTheta;
+  if(r>hi*(1+I.k*hi*hi))return null;for(let i=0;i<52;i++){let m=(lo+hi)/2;if(m*(1+I.k*m*m)<r)lo=m;else hi=m;}
+  let t=(lo+hi)/2,x=r?Math.sin(t)*a/r:0,y=r?Math.sin(t)*b/r:0,z=Math.cos(t),d=C.r.map((v,i)=>v*x+C.d[i]*y+C.f[i]*z);if(d[2]>=-1e-8||height<=0)return null;let l=-height/d[2];return [C.C[0]+l*d[0],C.C[1]+l*d[1]];
+ }
+ let fixtures=[];for(let x of [1.7,2.4,3.2,4.1,5.1])for(let y of [1.2,2,2.8,3.6,4.4]){let p=[x,y,0],u=proj(p,A),v=proj(p,B);if(u&&v)fixtures.push({p:p.slice(0,2),u,v});}
+ function run(params={f:0,cx:0,cy:0,k:0,h:0,both:false}){let i={f:K.f*(1+params.f/100),cx:K.cx+params.cx,cy:K.cy+params.cy,k:K.k+params.k};let pts=fixtures.map(z=>({...z,a:unproject(z.u,A,i,A.C[2]+params.h/100),b:unproject(z.v,B,params.both?i:K,B.C[2])}));let good=pts.filter(z=>z.a&&z.b),dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),rms=a=>a.length?Math.sqrt(a.reduce((s,x)=>s+x*x,0)/a.length)*100:null;
+  return {pts,n:good.length,total:pts.length,aRms:rms(good.map(z=>dist(z.a,z.p))),bRms:rms(good.map(z=>dist(z.b,z.p))),overlap:rms(good.map(z=>dist(z.a,z.b))),max:good.length?Math.max(...good.map(z=>dist(z.a,z.b)))*100:null};}
+ return {A,B,K,fixtures,proj,unproject,run};
+}
+const P=physics(), root=document.getElementById('ilab'), $=id=>root.querySelector('#'+id);
+const keys=['f','cx','cy','k','h']; const base={f:0,cx:0,cy:0,k:0,h:0,both:false};
+const presets={nominal:{},f:{f:8},cx:{cx:20},cy:{cy:15},k:{k:.06},h:{h:-10},both:{f:8,both:true}};
+const msg={nominal:'Both cameras use their true parameters. Observed pixels and ground positions agree.',f:'An incorrect focal length changes the angle assigned to each off-axis pixel; this produces position-dependent ground displacement.',cx:'A principal point error moves the coordinate origin horizontally; look for directional shifts in image residuals.',cy:'The vertical principal point changes the apparent ray elevation; distant ground points can move substantially.',k:'Distortion errors change the radial mapping; compare the center and periphery of the image.',h:'A height error changes the scale of intersection distances from camera A. This is an extrinsic error, not an intrinsic one.',both:'The same intrinsic bias affects differently oriented cameras differently. Their errors may still disagree in the overlap.',custom:'Compare relative seam mismatch with absolute ground RMS. A lower seam error alone is not proof of correct calibration.'};
+const esc=x=>String(x);const fmt=x=>x===null?'No valid points':x.toFixed(1)+' cm';
+const circle=(x,y,r,fill,stroke='none')=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.5"/>';
+const line=(x1,y1,x2,y2,c,d='')=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+c+'" stroke-width="1.2" '+(d?'stroke-dasharray="'+d+'"':'')+'/>';
+const txt=(x,y,t,c='#c9ded5',s=11)=>'<text x="'+x+'" y="'+y+'" font-size="'+s+'" fill="'+c+'">'+esc(t)+'</text>';
+function render(){
+let s={both:$('both').checked};keys.forEach(k=>s[k]=Number($(k).value));const u={f:'%',cx:' px',cy:' px',k:'',h:' cm'};keys.forEach(k=>$(k+'Out').textContent=(s[k]>0?'+':'')+(k==='k'?s[k].toFixed(3):s[k])+u[k]);
+let r=P.run(s);['aRms','bRms','overlap','max'].forEach(k=>$(k).textContent=fmt(r[k]));
+$('meaning').textContent=msg[$('preset').value]||msg.custom;
+let I={f:P.K.f*(1+s.f/100),cx:P.K.cx+s.cx,cy:P.K.cy+s.cy,k:P.K.k+s.k},cp={...P.A,C:[P.A.C[0],P.A.C[1],P.A.C[2]+s.h/100]};
+const ix=x=>10+x/2,iy=y=>10+y/2;
+let pix='<rect x="10" y="10" width="320" height="240" fill="#101f1d" stroke="#8fa7a0"/>';
+for(let x=0;x<=640;x+=160)pix+=line(ix(x),10,ix(x),250,'#324a42');for(let y=0;y<=480;y+=120)pix+=line(10,iy(y),330,iy(y),'#324a42');
+pix+=line(ix(P.K.cx)-5,iy(P.K.cy),ix(P.K.cx)+5,iy(P.K.cy),'#a5efc0')+line(ix(P.K.cx),iy(P.K.cy)-5,ix(P.K.cx),iy(P.K.cy)+5,'#a5efc0');
+pix+=line(ix(I.cx)-5,iy(I.cy),ix(I.cx)+5,iy(I.cy),'#ffbc79')+line(ix(I.cx),iy(I.cy)-5,ix(I.cx),iy(I.cy)+5,'#ffbc79');
+let pe=[];r.pts.forEach(z=>{let v=P.proj([...z.p,0],cp,I);if(v){pe.push(Math.hypot(v[0]-z.u[0],v[1]-z.u[1]));pix+=line(ix(z.u[0]),iy(z.u[1]),ix(v[0]),iy(v[1]),'#ffbc79')+circle(ix(v[0]),iy(v[1]),3,'none','#ffbc79');}pix+=circle(ix(z.u[0]),iy(z.u[1]),2.2,'#a5efc0');});
+$('pixels').innerHTML=pix+txt(12,263,'640 × 480 px');$('pixelText').textContent='Reference reprojection RMS: '+(pe.length?Math.sqrt(pe.reduce((s,v)=>s+v*v,0)/pe.length).toFixed(2)+' px':'No valid projections')+' ('+pe.length+'/'+r.total+' visible)';
+let all=r.pts.flatMap(z=>[z.p,z.a,z.b]).filter(Boolean);let extent=Math.max(6,Math.min(14,Math.ceil(Math.max(...all.flatMap(q=>q.map(v=>Math.abs(v))))))),min=-1.5;
+const gx=y=>65+(extent-y)/(extent-min)*350,gy=x=>380-(x-min)/(extent-min)*350;
+const visible=q=>q&&q[0]>=min&&q[0]<=extent&&q[1]>=min&&q[1]<=extent;
+let ground='<rect x="65" y="30" width="350" height="350" fill="#101f1d" stroke="#8fa7a0"/>';
+const step=extent>9?2:1;for(let t=0;t<=extent;t+=step){ground+=line(65,gy(t),415,gy(t),'#314942')+txt(7,gy(t)+4,t+' m');ground+=line(gx(t),30,gx(t),380,'#314942')+txt(gx(t)-8,398,t+' m');}
+ground+=txt(140,422,'Vehicle lateral (positive left)', '#d8ebe1',12)+txt(65,20,'Vehicle forward ↑','#d8ebe1',12);
+let x=gx(0),y=gy(0);ground+='<rect x="'+gx(.78)+'" y="'+gy(1.15)+'" width="'+(gx(-.78)-gx(.78))+'" height="'+(gy(-1.15)-gy(1.15))+'" fill="#34534a" stroke="#78988c"/>'+txt(x-23,y,'Vehicle','#f0faf5',10);
+ground+=circle(gx(P.A.C[1]),gy(P.A.C[0]),4,'#ffbc79')+txt(gx(P.A.C[1])+7,gy(P.A.C[0])-4,'A','#ffbc79');
+ground+=circle(gx(P.B.C[1]),gy(P.B.C[0]),4,'#79b9ff')+txt(gx(P.B.C[1])-15,gy(P.B.C[0])-5,'B','#79b9ff');
+for(const z of r.pts){if(visible(z.a)&&visible(z.b))ground+=line(gx(z.a[1]),gy(z.a[0]),gx(z.b[1]),gy(z.b[0]),'#eea46a','3 2');ground+=circle(gx(z.p[1]),gy(z.p[0]),2.5,'#a5efc0');if(visible(z.a)){let X=gx(z.a[1]),Y=gy(z.a[0]);ground+='<path d="M'+X+' '+(Y-4)+' L'+(X+4)+' '+Y+' L'+X+' '+(Y+4)+' L'+(X-4)+' '+Y+' Z" fill="none" stroke="#ffbc79" stroke-width="1.7"/>';}if(visible(z.b)){let X=gx(z.b[1]),Y=gy(z.b[0]);ground+='<rect x="'+(X-4)+'" y="'+(Y-4)+'" width="8" height="8" stroke="#79b9ff" stroke-width="1.5" fill="none"/>';}}
+$('ground').innerHTML=ground;let clipped=r.pts.filter(z=>(z.a&&!visible(z.a))||(z.b&&!visible(z.b))).length;
+$('valid').textContent=r.n+'/'+r.total+' valid matched ground intersections'+(r.n<r.total?' — invalid rays excluded from metrics.':'')+(clipped?' '+clipped+' landmark(s) outside plotted range; metrics still include valid points.':'');
+let sorted=r.pts.filter(z=>z.a).sort((a,b)=>Math.hypot(a.p[0]-P.A.C[0],a.p[1]-P.A.C[1])-Math.hypot(b.p[0]-P.A.C[0],b.p[1]-P.A.C[1]));let a=sorted[0],b=sorted[sorted.length-1],metric=z=>Math.hypot(z.a[0]-z.p[0],z.a[1]-z.p[1])*100;
+$('rangeText').textContent=a?'A nearest valid landmark error: '+metric(a).toFixed(1)+' cm. A farthest valid landmark error: '+metric(b).toFixed(1)+' cm.':'No valid A ground intersections.';
+}
+function choose(k){if(k==='custom'){render();return}let s={...base,...(presets[k]||{})};keys.forEach(x=>$(x).value=s[x]);$('both').checked=s.both;$('preset').value=k;render();}
+$('preset').addEventListener('change',()=>choose($('preset').value));keys.forEach(k=>$(k).addEventListener('input',()=>{$('preset').value='custom';render()}));$('both').addEventListener('change',()=>{$('preset').value='custom';render()});$('reset').addEventListener('click',()=>choose('nominal'));choose('nominal');
+})();
+</script>
+<aside><h2>Guided experiments</h2><ol><li>Start with correct intrinsics, then choose focal length +8% and compare image-plane reprojection and near/far ground errors.</li><li>Reset, select distortion +0.06 and compare the residual vectors at different image radii.</li><li>Try a height correction alongside focal or distortion error. Can one location improve while overall error remains?</li><li>Apply the same intrinsic error to both cameras. Relative agreement is not necessarily evidence of absolute calibration.</li></ol></aside>
+<section><h2>Model and limits</h2><p>Two adjacent synthetic cameras share 25 known flat-ground landmarks. The true model uses a simplified radial fisheye mapping r = f(θ + kθ³), f = 200 px, principal point (320, 240), k = 0.035. Camera A is at (1.15, 0, 0.95) m and B at (0, 0.78, 1.02) m, with headings 0° and 90° and both pitched down 35°. Observations are fixed; reconstructed rays use the assumed model. Height adjusts only camera A. Absolute ground RMS is evaluated on the same valid matched subset as overlap RMS; invalid and off-plot counts are shown. This is a sensitivity experiment, not a real-image calibration algorithm or production acceptance test.</p></section>
+<footer>AI-assisted clean-room educational prototype. Synthetic landmarks and camera parameters only. No employer code, customer or vehicle data. <a href="index.html">Return to the inspector</a>.</footer>
+</main></body></html>
